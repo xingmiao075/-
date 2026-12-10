@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: question-bank-adventure
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATA_DIR
+        value: /tmp/sync_data

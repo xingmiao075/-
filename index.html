@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>題庫隨機抽題系統 · 多領域問答與錯題深度解析</title>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- PDF.js Local Library for In-Browser PDF Parsing -->
+  <script src="vendor/pdf.worker.min.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+</head>
+<body>
+
+  <div class="app-container">
+
+    <!-- Top Navigation Header -->
+    <header class="app-header">
+      <div class="brand-wrapper" id="brand-btn" title="返回主選單">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1 class="brand-title">題庫隨機抽題</h1>
+          <p class="brand-subtitle">多領域題庫練習 · 隨機抽題與錯題解析</p>
+        </div>
+      </div>
+      <div class="header-controls">
+        <button class="icon-btn bank-switcher-btn" id="bank-switcher-btn" onclick="switchView('banks')" title="切換或管理多領域題庫">
+          📚 當前題庫：<strong id="header-bank-name-badge" style="color:var(--accent-cyan);">我的專屬題庫</strong> ▾
+        </button>
+        <button class="icon-btn sync-status-btn" id="sync-status-btn" onclick="openCloudSyncDialog()" title="跨裝置雲端同步（點擊立即同步或設定同步代碼）">
+          ☁️ <span id="sync-status-label">本機</span>
+        </button>
+        <button class="icon-btn" id="notes-header-btn" onclick="toggleNotesDrawer()" title="開啟筆記本 (快捷鍵: N)">📝 筆記本 (<span id="header-notes-count">0</span>)</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-bar">
+      <button class="nav-tab active" id="tab-lobby">🎯 隨機抽題</button>
+      <button class="nav-tab" id="tab-banks">📚 領域題庫 (<span id="banks-total-count">1</span>)</button>
+      <button class="nav-tab" id="tab-studio">🛠️ 題庫工坊 (出題/改題)</button>
+      <button class="nav-tab" id="tab-notebook">📖 歷史錯題本 (<span id="mistakes-total-count">0</span>)</button>
+    </nav>
+
+    <!-- VIEW 1: RANDOM QUESTION DRAW -->
+    <section class="view-section active" id="lobby-view">
+      <!-- Hero Banner -->
+      <div class="hero-banner">
+        <span class="hero-badge" id="lobby-hero-badge">自訂領域 · 專屬題庫</span>
+        <h2 class="hero-title" id="lobby-hero-title">自主出題與隨機練習</h2>
+        <p class="hero-desc" id="lobby-hero-desc">
+          依考卷範圍與題數隨機抽題，支援題組整體抽選、即時回饋與<strong>錯題深度解析</strong>。
+        </p>
+
+        <div class="hero-actions-row" style="display: flex; gap: 12px; flex-wrap: wrap;">
+          <button class="btn-primary" id="lobby-start-random-btn" style="padding:12px 24px; font-size:1rem;" onclick="startRandomDraw()">
+            🎯 開始隨機抽題
+          </button>
+          <button class="btn-secondary" style="padding:12px 20px; font-size:1rem;" onclick="focusRandomDrawControls()">
+            ⚙️ 設定抽題條件
+          </button>
+          <button class="btn-secondary" style="padding:12px 20px; font-size:1rem; border-color:var(--accent-red);" onclick="startMistakesRetake()">
+            🔥 立即消滅所有錯題
+          </button>
+          <button class="btn-secondary" style="padding:12px 20px; font-size:1rem; border-color:var(--accent-cyan); color:var(--accent-cyan);" onclick="switchView('banks')">
+            📚 切換/開立領域題庫
+          </button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-chip">
+            <span class="stat-value" id="total-q-count">0</span>
+            <span class="stat-label">目前題庫題數</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-value" id="total-papers-count">0</span>
+            <span class="stat-label">可選考卷數</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="random-draw-panel" id="random-draw-setup" aria-labelledby="random-draw-title">
+        <div class="random-draw-heading">
+          <h3 class="section-title" id="random-draw-title">🎯 隨機抽題設定</h3>
+          <p>題組會以一個大題為單位抽選，抽中後仍依序作答其中的小題。</p>
+        </div>
+        <div class="random-draw-controls">
+          <label class="random-draw-field" for="random-paper-select">
+            <span>抽題範圍</span>
+            <select id="random-paper-select" onchange="updateRandomDrawPreview()">
+              <option value="all">全部考卷</option>
+            </select>
+          </label>
+          <label class="random-draw-field" for="random-question-count">
+            <span>抽題數量</span>
+            <select id="random-question-count" onchange="updateRandomDrawPreview()">
+              <option value="5">5 題</option>
+              <option value="10" selected>10 題</option>
+              <option value="20">20 題</option>
+              <option value="all">全部</option>
+            </select>
+          </label>
+          <div class="random-draw-summary" id="random-draw-summary" aria-live="polite">
+            符合條件：0 題
+          </div>
+          <button class="btn-primary random-draw-start" id="random-draw-start-btn" onclick="startRandomDraw()" disabled>
+            開始隨機抽題
+          </button>
+        </div>
+      </section>
+    </section>
+
+    <!-- VIEW 2: QUIZ SCREEN (答題介面) -->
+    <section class="quiz-screen" id="quiz-view">
+      <!-- Quiz Top Bar -->
+      <div class="quiz-top-bar">
+        <div class="top-bar-left">
+          <button class="btn-secondary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="leaveQuiz()">
+            ✕ 離開
+          </button>
+          <div class="life-hearts" id="life-hearts-container">
+            <span class="heart">❤️</span>
+            <span class="heart">❤️</span>
+            <span class="heart">❤️</span>
+          </div>
+          <div class="combo-pill" id="combo-pill">
+            COMBO x<span id="combo-count">0</span> 🔥
+          </div>
+        </div>
+
+        <div class="top-bar-center">
+          <div id="quiz-title" style="font-size:0.9rem; font-weight:700; color:var(--text-main); margin-right:12px; max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+          <div class="timer-box" id="timer-box">
+            ⏱️ <span id="timer-display">00:60</span>
+          </div>
+        </div>
+
+        <div class="top-bar-right">
+          <div class="score-display">
+            得分: <span id="quiz-score">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Track -->
+      <div class="quiz-progress-track">
+        <div class="quiz-progress-fill" id="quiz-progress-fill"></div>
+      </div>
+
+      <!-- Question Card -->
+      <div class="question-container">
+        <div class="q-meta-row">
+          <div class="q-badges">
+            <span class="badge badge-source" id="badge-paper">題庫題目</span>
+            <span class="badge" id="badge-category">自然語言處理</span>
+            <span class="badge badge-diff" id="badge-difficulty">中等</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button class="btn-secondary" style="padding: 4px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" onclick="clipCurrentQuestionToNotes()" title="將此題目與答案解析擷取至筆記本">
+              📝 擷取本題至筆記
+            </button>
+            <div class="q-num-tracker">
+              進度 <span id="q-current-idx" style="color:var(--text-main); font-weight:800;">1</span> / <span id="q-total-count">10</span>
+              （<span id="q-num-text">#1</span>）
+            </div>
+          </div>
+        </div>
+
+        <!-- Question Stem Text -->
+        <div class="q-text" id="question-stem" role="heading" aria-level="2">
+          載入題目中...
+        </div>
+
+        <div id="question-tables-container" class="question-tables-container"></div>
+
+        <!-- Diagram / Code Box -->
+        <div class="q-media-box" id="question-media-box" style="display: none;">
+          <!-- Diagram images will be injected here -->
+        </div>
+
+        <!-- Options Grid -->
+        <div class="options-grid" id="options-grid">
+          <!-- Options injected by JS -->
+        </div>
+
+        <!-- Mid-Quiz Explanation Preview -->
+        <div class="quick-explanation-box" id="quick-explanation">
+          <div class="explanation-title" id="quick-exp-title">💡 觀念解析</div>
+          <div class="explanation-body" id="quick-exp-body"></div>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="quiz-bottom-row">
+          <span class="quiz-keyboard-hint" style="font-size:0.8rem; color:var(--text-dim);">
+            ⌨️ 支援鍵盤快速鍵：<strong>1/2/3/4</strong> 或 <strong>A/B/C/D</strong>，按 <strong>空白鍵 / Enter</strong> 下一題
+          </span>
+          <button class="btn-primary" id="next-q-btn" style="display:none; padding:10px 24px; font-size:1rem;" onclick="nextQuestion()">
+            下一題 ▶
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: RESULTS & MISTAKE REVIEW SCREEN (核心結算與錯題解析環節) -->
+    <section class="results-screen" id="results-view">
+      <!-- Summary Card -->
+      <div class="score-summary-card">
+        <div class="result-rank-badge rank-S" id="result-rank-badge">S</div>
+        <h2 class="result-title">測驗完成！</h2>
+        <p class="result-msg" id="result-msg">以下是本次測驗成績與錯題補強分析。</p>
+
+        <!-- Metrics Row -->
+        <div class="metrics-summary-row">
+          <div class="metric-item">
+            <span class="metric-num" id="result-score">0</span>
+            <span class="metric-title">總得分</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num correct-num" id="result-correct">0</span>
+            <span class="metric-title">答對題數</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num wrong-num" id="result-wrong">0</span>
+            <span class="metric-title">答錯題數</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num" id="result-accuracy">0%</span>
+            <span class="metric-title">答對率</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num" id="result-max-combo">x0</span>
+            <span class="metric-title">最高連擊</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num" id="result-time">00:00</span>
+            <span class="metric-title">總耗時</span>
+          </div>
+        </div>
+
+        <div class="result-action-btns">
+          <button class="btn-primary" id="retake-mistakes-btn" style="background:linear-gradient(135deg, #ef4444, #f59e0b); color:#fff;" onclick="retakeCurrentMistakes()">
+            🔥 立即重測這幾道錯題
+          </button>
+          <button class="btn-secondary" onclick="switchView('lobby')">
+            🏠 返回主選單
+          </button>
+        </div>
+      </div>
+
+      <div class="review-section-container postquiz-ai-section" id="postquiz-ai-section">
+        <div class="review-header">
+          <div>
+            <h3 class="review-title">🧠 選擇題目生成詳解</h3>
+            <span style="font-size:0.85rem; color:var(--text-muted);">作答後勾選需要解析的題目；生成的詳解會直接取代下方本輪錯題區的「核心觀念深度解析」內容，按「加入原考卷」即可保存，下次不必重新分析。</span>
+          </div>
+        </div>
+        <div class="ai-explanation-controls postquiz-ai-controls">
+          <label class="ai-explanation-field" for="postquiz-ai-provider">
+            <span>AI 廠商</span>
+            <select id="postquiz-ai-provider" onchange="updatePostQuizAiProviderModel()">
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </label>
+          <label class="ai-explanation-field" for="postquiz-ai-model">
+            <span>模型 ID</span>
+            <input id="postquiz-ai-model" type="text" value="gemini-2.5-flash" maxlength="80" autocomplete="off">
+          </label>
+          <label class="ai-explanation-field ai-api-key-field" for="postquiz-ai-api-key">
+            <span>API 金鑰（只暫存於本頁）</span>
+            <input id="postquiz-ai-api-key" type="password" maxlength="500" autocomplete="new-password" placeholder="貼上所選廠商的 API 金鑰">
+          </label>
+        </div>
+        <p class="import-ai-note">每題詳解以約 100–150 字為目標，字數僅供參考，內容完整自然優先。題目文字、選項、正解、題組情境及已勾選題目的相關圖片會傳送至所選 AI 廠商，可能產生 API 費用；未勾選題目及整份題庫不會傳送。須透過 <code>python run.py</code> 開啟網站，非本機網路須使用 HTTPS。</p>
+        <div id="postquiz-ai-question-list" class="postquiz-ai-question-list"></div>
+        <div class="postquiz-ai-actions">
+          <button class="btn-primary" id="postquiz-ai-generate-button" onclick="generateSelectedQuestionExplanations()" disabled>✨ 生成勾選題目的詳解</button>
+          <span id="postquiz-ai-status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <!-- WRONG ANSWERS DEEP DIVE REVIEW (錯題解析核心環節) -->
+      <div class="review-section-container" id="mistakes-review-container">
+        <div class="review-header">
+          <h3 class="review-title">🎯 本輪錯題深度精闢解析</h3>
+          <span style="font-size:0.85rem; color:var(--text-muted);">針對您的盲點提供核心觀念與干擾選項拆解</span>
+        </div>
+
+        <!-- Radar Weakness Summary -->
+        <div class="review-radar-banner" id="review-radar-banner">
+          <div class="radar-left">
+            <span class="radar-icon">⚠️</span>
+            <div>
+              <div class="radar-text-title">本次知識弱點分佈與盲點提醒</div>
+              <div class="radar-tags-list" id="radar-tags-list">
+                <!-- Injected by JS -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mistake Cards List -->
+        <div class="mistakes-list" id="mistakes-list">
+          <!-- Injected by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ERROR NOTEBOOK (歷史錯題本) -->
+    <section class="notebook-screen" id="notebook-view">
+      <div class="notebook-filter-bar">
+        <div>
+          <h3 style="font-size:1.2rem; font-weight:800; display:inline-flex; align-items:center; gap:8px;">
+            📖 歷史錯題本
+            <span class="badge" id="notebook-count-badge" style="background:rgba(239, 68, 68, 0.2); color:#fca5a5; font-size:0.8rem;">0 題</span>
+          </h3>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin-top:2px;">
+            自動記錄歷次測驗中的答錯題目，反覆複習直至完全熟悉！
+          </p>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn-primary" style="padding:8px 16px; font-size:0.85rem;" onclick="startMistakesRetake()">
+            🎯 錯題特訓模式
+          </button>
+          <button class="btn-secondary" style="padding:8px 14px; font-size:0.85rem;" onclick="exportMistakesMarkdown()">
+            📤 匯出 Markdown 筆記
+          </button>
+          <button class="btn-secondary" style="padding:8px 14px; font-size:0.85rem; color:#ef4444;" onclick="clearAllMistakes()">
+            🗑️ 清空
+          </button>
+        </div>
+      </div>
+
+      <!-- Mistakes Notebook List -->
+      <div class="mistakes-list" id="notebook-list">
+        <!-- Injected by JS -->
+      </div>
+    </section>
+
+    <!-- VIEW 4: BANKS MANAGEMENT (多領域題庫切換與管理中心) -->
+    <section class="banks-screen" id="banks-view">
+      <div class="studio-banner">
+        <div class="studio-title-box">
+          <h2>📚 多領域題庫中心 · 自由開立與切換題庫</h2>
+          <p>
+            支援建立多個不同學科、專業認證或自訂領域的題庫。隨時自由切換，每座題庫皆具備獨立題目、隨機抽題與錯題解析！
+          </p>
+        </div>
+        <div class="studio-actions-bar">
+          <button class="btn-primary" style="background:linear-gradient(135deg, #06b6d4, #8b5cf6); color:#fff;" onclick="openCreateBankModal()">
+            ➕ 建立新領域題庫
+          </button>
+          <button class="btn-secondary" onclick="triggerImportBankJson()">
+            📥 匯入題庫 (JSON)
+          </button>
+          <button class="btn-secondary" style="color:var(--accent-red); border-color:rgba(239,68,68,0.4);" onclick="clearAllDatabases()" title="徹底清除所有題庫、自訂題目、筆記與錯題紀錄">
+            🗑️ 清空全部資料庫
+          </button>
+          <input type="file" id="bank-json-file-input" accept=".json" style="display:none;" onchange="handleBankJsonFile(event)">
+        </div>
+      </div>
+
+      <!-- Active Bank Current Status Banner -->
+      <div class="active-bank-banner" id="active-bank-banner">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Bank Cards Grid -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+        <h3 class="section-title" style="margin:0;">🗂️ 所有可用領域題庫清單</h3>
+        <span style="font-size:0.85rem; color:var(--text-muted);">點擊卡片即可切換為當前使用題庫</span>
+      </div>
+      <div class="banks-grid" id="banks-grid">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- VIEW 5: QUESTION STUDIO (題庫工坊：出題、改題、匯入) -->
+    <section class="studio-screen" id="studio-view">
+      <div class="studio-banner">
+        <div class="studio-title-box">
+          <h2>🛠️ 題庫工坊 · 出題與改題中心</h2>
+          <p>
+            題庫依考卷名稱分類，點選考卷即可查看題目；學習資料則獨立收納，與可作答題目分開管理。
+          </p>
+        </div>
+        <div class="studio-actions-bar">
+          <button class="btn-secondary" style="border-color:var(--accent-cyan); color:var(--accent-cyan);" onclick="switchView('banks')">
+            🔄 切換其他題庫
+          </button>
+          <button class="btn-primary" onclick="openCreateQuestionModal()">
+            ➕ 手動出題
+          </button>
+          <button class="btn-secondary" style="border-color:var(--accent-cyan); color:var(--accent-cyan);" onclick="openUploadModal()">
+            📂 匯入既有試卷
+          </button>
+          <button class="btn-primary" style="background:linear-gradient(135deg, #10b981, #06b6d4); color:#000;" onclick="focusRandomDrawControls()">
+            🎯 設定隨機抽題
+          </button>
+          <button class="btn-secondary" onclick="exportCustomQuestionsJson()">
+            📤 匯出題庫 (JSON)
+          </button>
+          <button class="btn-secondary" style="color:var(--accent-red);" onclick="resetAllQuestions()">
+            🔄 恢復預設
+          </button>
+        </div>
+      </div>
+
+      <!-- Studio Filter & Search -->
+      <div class="studio-filter-row">
+        <input type="text" id="studio-search-input" class="studio-search-input" placeholder="🔍 搜尋考卷名稱、題目關鍵字、知識點、選項或題號..." oninput="renderStudioQuestions()">
+        <select id="studio-category-filter" class="studio-select" onchange="renderStudioQuestions()">
+          <option value="all">所有知識維度</option>
+        </select>
+        <select id="studio-source-filter" class="studio-select" onchange="renderStudioQuestions()">
+          <option value="all">所有題目來源</option>
+          <option value="custom">僅自訂新增題目</option>
+          <option value="edited">僅已修改題目</option>
+          <option value="official">基礎預設題庫</option>
+        </select>
+        <span id="studio-current-bank-tag" class="badge" style="background:rgba(16,185,129,0.15); color:#34d399; font-size:0.85rem; padding:8px 12px;">📁 當前題庫：我的專屬題庫</span>
+        <span id="studio-count-badge" class="badge" style="background:rgba(56, 189, 248, 0.15); color:#38bdf8; font-size:0.85rem; padding:8px 12px;">共 0 題</span>
+      </div>
+
+      <!-- Question Cards List -->
+      <div class="studio-q-list" id="studio-q-list">
+        <!-- Rendered by JS -->
+      </div>
+
+      <section class="studio-learning-section" aria-labelledby="studio-learning-title">
+        <div class="studio-learning-header">
+          <div>
+            <h3 id="studio-learning-title">📚 新增學習資料</h3>
+            <p>學習資料會獨立收納，不會混入考卷清單或可作答題目。</p>
+          </div>
+          <button class="btn-primary" onclick="openUploadModal('study_material')">＋新增學習資料</button>
+        </div>
+        <div id="studio-learning-material-list" class="studio-learning-list"></div>
+      </section>
+    </section>
+
+    <!-- MODAL 0: BANK EDITOR MODAL (建立/編輯領域題庫) -->
+    <div class="editor-modal-overlay" id="bank-editor-modal" onclick="closeBankEditorModal()">
+      <div class="editor-modal-content" onclick="event.stopPropagation()" style="max-width: 600px;">
+        <div class="modal-header-row">
+          <h3 id="bank-modal-title">➕ 建立新領域題庫</h3>
+          <button class="close-modal-btn" onclick="closeBankEditorModal()">✕</button>
+        </div>
+
+        <input type="hidden" id="bank-edit-id" value="">
+
+        <div class="form-group" style="margin-top:12px;">
+          <label class="form-label">題庫名稱 <span style="color:var(--accent-red)">*</span></label>
+          <input type="text" id="bank-form-name" class="form-input" placeholder="例如：Python 核心與資料分析、資安防禦與法規、醫學常識測驗">
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-top:10px;">
+          <div class="form-group">
+            <label class="form-label">所屬學科 / 領域類別 <span style="color:var(--accent-red)">*</span></label>
+            <input type="text" id="bank-form-domain" class="form-input" placeholder="例如：軟體開發、資訊安全、金融科技">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
+              <span class="quick-chip" onclick="setBankDomain('軟體開發 / 程式設計')">💻 程式軟體</span>
+              <span class="quick-chip" onclick="setBankDomain('人工智慧 / 機器學習')">🤖 人工智慧</span>
+              <span class="quick-chip" onclick="setBankDomain('資訊安全 / 網路技術')">🛡️ 資訊安全</span>
+              <span class="quick-chip" onclick="setBankDomain('商業管理 / 金融科技')">💼 商業金融</span>
+              <span class="quick-chip" onclick="setBankDomain('醫療照護 / 醫學健康')">⚕️ 醫學健康</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">專屬圖示</label>
+            <input type="text" id="bank-form-icon" class="form-input" style="font-size: 1.4rem; text-align: center;" value="📘" maxlength="4">
+            <div style="display: flex; justify-content: space-around; margin-top: 8px; font-size: 1.2rem; cursor: pointer;">
+              <span onclick="setBankIcon('📘')">📘</span>
+              <span onclick="setBankIcon('💻')">💻</span>
+              <span onclick="setBankIcon('🐍')">🐍</span>
+              <span onclick="setBankIcon('🛡️')">🛡️</span>
+              <span onclick="setBankIcon('🤖')">🤖</span>
+              <span onclick="setBankIcon('⚕️')">⚕️</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top:10px;">
+          <label class="form-label">題庫簡介說明</label>
+          <textarea id="bank-form-desc" class="form-textarea" rows="3" placeholder="簡短說明此題庫之學習重點、測驗目標或參考教材..."></textarea>
+        </div>
+
+        <div class="form-group" id="bank-initial-options-group" style="margin-top:10px;">
+          <label class="form-label">初始題目設定</label>
+          <select id="bank-form-init-choice" class="form-select">
+            <option value="empty">建立空白題庫 (稍後由題庫工坊或 PDF 匯入題目)</option>
+            <option value="copy_current">複製當前題庫全部題目作為底本</option>
+          </select>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+          <button class="btn-secondary" onclick="closeBankEditorModal()">取消</button>
+          <button class="btn-primary" style="background:var(--accent-gradient); color:#000;" onclick="saveBankForm()">💾 儲存並建立題庫</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 1: QUESTION EDITOR MODAL (改題/出題編輯器) -->
+    <div class="editor-modal-overlay" id="question-editor-modal" onclick="closeQuestionEditorModal()">
+      <div class="editor-modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3 id="editor-modal-title">✏️ 編輯題目</h3>
+          <button class="close-modal-btn" onclick="closeQuestionEditorModal()">✕</button>
+        </div>
+
+        <input type="hidden" id="editor-q-id" value="">
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label class="form-label">科目名稱</label>
+            <input type="text" id="editor-q-subject" class="form-input" placeholder="例如：人工智慧技術應用與規劃">
+          </div>
+          <div class="form-group">
+            <label class="form-label">知識維度 / 分類</label>
+            <input type="text" id="editor-q-category" class="form-input" placeholder="例如：自然語言處理 (NLP & LLM)">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">題目文字 (題幹) *</label>
+          <textarea id="editor-q-stem" class="form-textarea" style="min-height:95px;" placeholder="請輸入完整的題目敘述..."></textarea>
+        </div>
+
+        <div class="options-form-grid">
+          <div class="form-group">
+            <label class="form-label">選項 (A) *</label>
+            <input type="text" id="editor-opt-a" class="form-input" placeholder="輸入選項 A 內容">
+          </div>
+          <div class="form-group">
+            <label class="form-label">選項 (B) *</label>
+            <input type="text" id="editor-opt-b" class="form-input" placeholder="輸入選項 B 內容">
+          </div>
+          <div class="form-group">
+            <label class="form-label">選項 (C) *</label>
+            <input type="text" id="editor-opt-c" class="form-input" placeholder="輸入選項 C 內容">
+          </div>
+          <div class="form-group">
+            <label class="form-label">選項 (D) *</label>
+            <input type="text" id="editor-opt-d" class="form-input" placeholder="輸入選項 D 內容">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label class="form-label">標準正確答案 *</label>
+            <select id="editor-q-answer" class="form-select">
+              <option value="A">選項 (A)</option>
+              <option value="B">選項 (B)</option>
+              <option value="C">選項 (C)</option>
+              <option value="D">選項 (D)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">難易度</label>
+            <select id="editor-q-difficulty" class="form-select">
+              <option value="基礎">基礎</option>
+              <option value="中等" selected>中等</option>
+              <option value="挑戰">挑戰</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">核心觀念與錯題深度解析 *</label>
+          <textarea id="editor-q-concept" class="form-textarea" placeholder="詳述本題核心考點、正確原因及原理公式，供題庫與答題詳解顯示..."></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+          <button class="btn-secondary" onclick="closeQuestionEditorModal()">取消</button>
+          <button class="btn-primary" onclick="saveQuestionFromModal()">💾 儲存題目</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: UPLOAD & AUTO-PARSER MODAL (試卷檔案匯入) -->
+    <div class="editor-modal-overlay" id="upload-parser-modal" onclick="closeUploadModal()">
+      <div class="editor-modal-content" style="max-width:820px;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3>📂 試題／學習資料匯入</h3>
+          <button class="close-modal-btn" onclick="closeUploadModal()">✕</button>
+        </div>
+
+        <p style="font-size:0.86rem; color:var(--text-muted); line-height:1.5;">
+          試題可由 PDF、TXT、Markdown 或 JSON 解析匯入；學習資料則直接保存原始檔案，不讀取、不擷取內容。
+        </p>
+
+        <div class="form-group">
+          <label class="form-label" for="import-content-type">匯入類型</label>
+          <select id="import-content-type" class="form-select" onchange="updateImportContentType()">
+            <option value="questions">試題（解析成可作答題目）</option>
+            <option value="study_material">學習資料（保存原始檔案）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" id="import-content-title-label" for="import-paper-title-input">考卷名稱（匯入後用來分類題目）</label>
+          <input type="text" id="import-paper-title-input" class="form-input" placeholder="例如：115 年第一次第三科">
+          <small id="import-content-title-help" style="display:block; margin-top:5px; color:var(--text-muted);">
+            PDF、TXT、Markdown 預設使用檔名；也可自行修改。JSON 題庫保留各題原有名稱。
+          </small>
+        </div>
+
+        <!-- Dropzone -->
+        <input type="file" id="file-upload-input" accept=".pdf,.txt,.json,.md" style="display:none;" onchange="handleFileSelected(this.files[0]); this.value='';" onclick="event.stopPropagation()">
+        <div class="dropzone-box" id="file-dropzone" onclick="document.getElementById('file-upload-input').click()">
+          <div class="dropzone-icon">📄</div>
+          <div class="dropzone-text" id="file-dropzone-text">點擊選擇檔案，或將檔案拖曳至此</div>
+          <div class="dropzone-sub" id="file-dropzone-sub">支援格式：PDF 試卷、TXT 純文字、Markdown、JSON 題庫</div>
+        </div>
+
+        <!-- Or Paste Text Area -->
+        <div class="form-group" id="import-paste-group">
+          <label class="form-label" id="import-paste-label">或直接在此貼上試卷內容 / 題目文字：</label>
+          <textarea id="paste-text-input" class="form-textarea" style="min-height:110px;" placeholder="例如：
+1. 某電商希望分析評論情感傾向，應採用？
+(A)語言風格預測
+(B)情感分析模型
+(C)自動翻譯
+(D)文章摘要
+答案：B
+解析：情感分析旨在判斷文本情緒傾向。"></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span id="parser-status-text" style="font-size:0.85rem; color:var(--accent-cyan); font-weight:600;"></span>
+          <button class="btn-primary" id="import-process-button" onclick="parseCurrentInput()">⚡ 開始智慧解析</button>
+        </div>
+
+        <!-- Parsed Preview -->
+        <div id="parsed-preview-container" style="display:none; margin-top:14px; border-top:1px solid rgba(255,255,255,0.08); padding-top:14px;">
+          <h4 id="parsed-preview-title" style="font-size:0.95rem; font-weight:800; color:#34d399; margin-bottom:10px;">
+            🎉 成功解析出 <span id="parsed-count-num">0</span> 道題目！預覽如下：
+          </h4>
+          <div id="parsed-preview-list" style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
+          
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:14px;">
+            <button class="btn-secondary" onclick="closeUploadModal()">取消</button>
+            <button class="btn-primary" id="confirm-import-button" style="background:var(--accent-gradient); color:#000;" onclick="confirmImportParsedQuestions()">
+              📥 確認匯入題庫 (<span id="btn-import-count">0</span> 題)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Notes Button (Accessible Anywhere) -->
+    <button id="floating-notes-btn" class="floating-notes-btn" onclick="toggleNotesDrawer()" title="隨時開啟筆記本 (快捷鍵: N)">
+      📝 筆記本 <span id="notes-badge-count" class="notes-badge">0</span>
+    </button>
+
+    <!-- Notes Slide-Out Drawer & Overlay -->
+    <div class="notes-drawer-overlay" id="notes-drawer-overlay" onclick="closeNotesDrawer()"></div>
+    <div class="notes-drawer" id="notes-drawer">
+      <div class="notes-drawer-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 1.3rem;">📝</span>
+          <h3 style="font-size: 1.1rem; font-weight: 800; margin: 0; color: #fff;">全時研讀筆記本</h3>
+          <span id="notes-count-tag" class="notes-badge">0 則</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button class="btn-secondary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="exportNotesMarkdown()" title="將所有筆記匯出為 Markdown 檔案">📤 匯出 .md</button>
+          <button class="icon-btn" onclick="closeNotesDrawer()" style="font-size: 1.1rem; padding: 4px 8px;">✕</button>
+        </div>
+      </div>
+
+      <!-- Quick Action Toolbar -->
+      <div class="notes-toolbar">
+        <button class="btn-secondary notes-tool-btn" onclick="clipCurrentQuestionToNotes()" title="擷取目前作答中的題目與解析">
+          📋 擷取當前題
+        </button>
+        <button class="btn-secondary notes-tool-btn" onclick="clipSelectedText()" title="將網頁反白選取的文字摘錄為筆記">
+          ✂️ 摘錄選取文字
+        </button>
+        <button class="btn-primary notes-tool-btn notes-add-btn" onclick="openNewNoteEditor()">
+          ➕ 新增筆記
+        </button>
+      </div>
+
+      <!-- Search & Tag Filter Bar -->
+      <div class="notes-filter-bar">
+        <div class="notes-search-row">
+          <input type="text" id="notes-search-input" class="studio-search-input" placeholder="🔍 搜尋筆記標題、標籤、引用或心得..." oninput="filterNotesList()" style="width: 100%;">
+        </div>
+        <div id="notes-tag-filter-bar" class="notes-tag-filter-bar" aria-label="筆記標籤篩選"></div>
+      </div>
+
+      <!-- Notes Drawer Body -->
+      <div class="notes-drawer-body" id="notes-drawer-body">
+        <!-- Editor Box (Hidden by default or toggled) -->
+        <div class="note-editor-card" id="note-editor-card" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong id="note-editor-mode-title" style="color: var(--accent-cyan); font-size: 0.95rem;">✏️ 撰寫 / 編輯筆記</strong>
+            <button class="icon-btn" onclick="cancelNoteEditor()" style="font-size: 0.85rem; padding: 2px 6px;">✕ 取消</button>
+          </div>
+          <input type="hidden" id="note-edit-id" value="">
+          <div>
+            <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px;">筆記標題 / 考點</label>
+            <input type="text" id="note-edit-title" class="form-input" placeholder="例如：Transformer 自注意力機制計算、BERT vs GPT" style="width: 100%;">
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label style="font-size: 0.78rem; color: var(--text-muted);">標籤（以逗號或空白分隔）</label>
+              <label class="note-pin-toggle">
+                <input type="checkbox" id="note-edit-pinned">
+                <span>📌 置頂此筆記</span>
+              </label>
+            </div>
+            <input type="text" id="note-edit-tags" class="form-input" placeholder="例如：必考, 易錯, 公式" style="width: 100%;">
+            <div class="note-quick-tags">
+              <button type="button" class="note-quick-tag-btn" onclick="appendQuickNoteTag('必考')">+ 必考</button>
+              <button type="button" class="note-quick-tag-btn" onclick="appendQuickNoteTag('易錯')">+ 易錯</button>
+              <button type="button" class="note-quick-tag-btn" onclick="appendQuickNoteTag('公式')">+ 公式</button>
+              <button type="button" class="note-quick-tag-btn" onclick="appendQuickNoteTag('觀念對比')">+ 觀念對比</button>
+            </div>
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label style="font-size: 0.78rem; color: var(--text-muted);">個人心得筆記 / 記憶口訣</label>
+              <span id="note-content-char-count" style="font-size: 0.72rem; color: var(--text-dim);">0 字</span>
+            </div>
+            <textarea id="note-edit-content" class="form-textarea" rows="4" placeholder="記錄理解脈絡、易錯陷阱提醒、自創口訣...（Ctrl+Enter 快速儲存）" oninput="updateNoteEditorCharCount()" style="width: 100%; font-size: 0.88rem;"></textarea>
+          </div>
+          <div>
+            <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px;">引用試題 / 正解 / 解析片段（選填）</label>
+            <textarea id="note-edit-clip" class="form-textarea" rows="3" placeholder="在此貼上或擷取的題目、答案、干擾項或知識來源依據..." style="width: 100%; font-size: 0.82rem; font-family: monospace; background: rgba(0,0,0,0.3);"></textarea>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px;">
+            <span style="font-size: 0.74rem; color: var(--text-dim);">提示：Ctrl + Enter 可直接儲存</span>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn-secondary" style="padding: 6px 14px; font-size: 0.85rem;" onclick="cancelNoteEditor()">取消</button>
+              <button class="btn-primary" style="padding: 6px 18px; font-size: 0.85rem; background: var(--accent-gradient); color: #000;" onclick="saveCurrentNote()">💾 儲存筆記</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes List Container -->
+        <div id="notes-list-container" style="display: flex; flex-direction: column; gap: 12px;">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Study Material Viewer -->
+    <div class="editor-modal-overlay" id="study-material-viewer-modal" onclick="closeStudyMaterialViewer()">
+      <section class="editor-modal-content study-material-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="study-material-viewer-title" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3 id="study-material-viewer-title">📚 學習資料</h3>
+          <button class="close-modal-btn" type="button" aria-label="關閉檔案預覽" onclick="closeStudyMaterialViewer()">✕</button>
+        </div>
+        <p id="study-material-viewer-message" class="study-material-viewer-message"></p>
+        <div id="study-material-viewer-content" class="study-material-viewer-content"></div>
+        <div class="study-material-viewer-actions">
+          <button class="btn-secondary" type="button" id="study-material-viewer-download">下載原始檔案</button>
+          <button class="btn-primary" type="button" onclick="closeStudyMaterialViewer()">關閉</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Image Zoom Modal -->
+    <div class="modal-overlay" id="image-modal" onclick="closeImageModal()">
+      <img src="" id="modal-img" class="modal-img-content" alt="放大圖" onclick="event.stopPropagation()">
+    </div>
+
+    <!-- Mobile Bottom Tab Bar (Mobile-Only UI) -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="手機版主導覽">
+      <button type="button" class="mobile-nav-item active" id="mobile-tab-lobby">
+        <span class="mobile-nav-icon">🎮</span>
+        <span class="mobile-nav-label">抽題</span>
+      </button>
+      <button type="button" class="mobile-nav-item" id="mobile-tab-banks">
+        <span class="mobile-nav-icon">📚<span class="mobile-nav-badge" id="mobile-banks-count">1</span></span>
+        <span class="mobile-nav-label">題庫</span>
+      </button>
+      <button type="button" class="mobile-nav-item" id="mobile-tab-studio">
+        <span class="mobile-nav-icon">🛠️</span>
+        <span class="mobile-nav-label">工坊</span>
+      </button>
+      <button type="button" class="mobile-nav-item" id="mobile-tab-notebook">
+        <span class="mobile-nav-icon">📖<span class="mobile-nav-badge" id="mobile-mistakes-count" style="display:none;">0</span></span>
+        <span class="mobile-nav-label">錯題</span>
+      </button>
+      <button type="button" class="mobile-nav-item" id="mobile-tab-notes" onclick="toggleNotesDrawer()">
+        <span class="mobile-nav-icon">📝<span class="mobile-nav-badge" id="mobile-notes-count" style="display:none;">0</span></span>
+        <span class="mobile-nav-label">筆記</span>
+      </button>
+    </nav>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>題庫隨機抽題系統 · 支援多領域題庫匯入、高精準度 PDF 智慧切題與錯題深入解析</p>
+    </footer>
+
+  </div>
+
+  <!-- Load Quiz Data First -->
+  <script src="game_data.js"></script>
+  <!-- Main Game Engine -->
+  <script src="game.js"></script>
+</body>
+</html>
