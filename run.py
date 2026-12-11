@@ -1421,18 +1421,26 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
         if path in ("/qr", "/qr/", "/connect"):
             query = parse_qs(parsed.query)
             room = (query.get("sync") or ["default"])[0]
-            if room != "default" and SAFE_ID_RE.match(room):
+            valid_room = room if SAFE_ID_RE.match(room) else "default"
+            forwarded_proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+            req_host = (self.headers.get("Host") or "").strip()
+            is_cloud_https = forwarded_proto == "https" and req_host and not req_host.startswith(("localhost", "127.0.0.1"))
+            if is_cloud_https:
+                cloud_url = f"https://{req_host}/"
+                dynamic_html = build_connect_page([], cloud_url, public_url=cloud_url, sync_room=valid_room)
+                body = dynamic_html.encode("utf-8")
+            elif valid_room != "default":
                 if self.public_url or self.lan_urls:
                     dynamic_html = build_connect_page(
                         self.lan_urls,
                         self.local_url or "http://localhost/",
                         public_url=self.public_url,
-                        sync_room=room,
+                        sync_room=valid_room,
                     )
                 else:
-                    host = self.headers.get("Host") or "localhost"
-                    scheme = self.headers.get("X-Forwarded-Proto") or "http"
-                    dynamic_html = build_connect_page([f"{scheme}://{host}/"], f"{scheme}://{host}/", sync_room=room)
+                    host = req_host or "localhost"
+                    scheme = forwarded_proto or "http"
+                    dynamic_html = build_connect_page([f"{scheme}://{host}/"], f"{scheme}://{host}/", sync_room=valid_room)
                 body = dynamic_html.encode("utf-8")
             else:
                 body = self.connect_page_html.encode("utf-8")
@@ -1648,8 +1656,10 @@ def main():
     ]
 
     tunnel_proc = None
-    public_url = None
-    if args.public:
+    public_url = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("PUBLIC_URL") or "").strip() or None
+    if public_url:
+        lan_urls = []
+    elif args.public:
         print("🌐 正在建立 Cloudflare 公開 HTTPS 通道，請稍候...")
         tunnel_proc, public_url = start_cloudflare_tunnel(port)
         if not public_url:
